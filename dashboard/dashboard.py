@@ -51,6 +51,18 @@ COLORWAY = [
     "#3E6FB0", "#0E7C86", "#8CA6CF", "#D69E2E", "#7A869A",
     "#C2410C", "#5B8E7D", "#7C6BB5", "#475569", "#B4477A",
 ]
+
+# Warna tetap per merek (konsisten di semua grafik); "Lainnya" selalu abu netral
+BRAND_COLORS = {
+    "Samsung": "#3E6FB0", "Apple": "#1B3A6B", "Xiaomi": "#D69E2E",
+    "Infinix": "#0E7C86", "Tecno": "#C2410C", "Realme": "#7C6BB5",
+    "Oppo": "#5B8E7D", "Vivo": "#B4477A", "Lainnya": "#CBD5E1",
+}
+
+# Produk yang bukan HP (tablet, jam pintar) dibuang dari seluruh dashboard.
+# Cocok dengan kata yang berakhiran "pad"/"tab" (iPad, MatePad, Xpad, VistaTab, Galaxy Tab) dan kata "tablet"/"watch".
+NON_HP_REGEX = r"(?i)(?:^|[\s\-/])(?:\w*pad|\w*tab|tablet|watch)(?=$|[\s\-/\d])"
+
 FONT = "Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
 SEG_LABELS = [
     "Murah (< 2 jt)",
@@ -415,7 +427,8 @@ except Exception as e:  # noqa: BLE001
     st.stop()
 
 fact, bh, yt = D["fact"], D["bh"], D["yt"]
-base_all = fact[fact["layak"] & fact["pasti"]].copy()
+bukan_hp = fact["phone_name"].astype(str).str.contains(NON_HP_REGEX, regex=True, na=False)
+base_all = fact[fact["layak"] & fact["pasti"] & ~bukan_hp].copy()
 if base_all.empty:
     st.error("Data penjualan masih kosong.")
     st.stop()
@@ -677,11 +690,15 @@ with tabs[1], guard():
                 mb = bw[bw["provinsi"].isin(p6)].copy()
                 mb["merek"] = np.where(mb["brand"].isin(top_brand6), mb["brand"], "Lainnya")
                 mb = mb.groupby(["provinsi", "merek"], as_index=False)["terjual"].sum()
+                urut_merek = bw.groupby("brand")["terjual"].sum().sort_values(ascending=False).index.tolist()
+                urut_kiri = [m for m in urut_merek if m in set(top_brand6)] + ["Lainnya"]
                 fig = px.bar(
                     mb, x="terjual", y="provinsi", color="merek", orientation="h",
-                    category_orders={"provinsi": p6[::-1]},
+                    category_orders={"provinsi": p6[::-1], "merek": urut_kiri},
+                    color_discrete_map=BRAND_COLORS,
                     title="Merek HP Terlaris di 6 Provinsi Teratas",
                 )
+                fig.update_traces(marker_line_color="white", marker_line_width=1)
                 fig.update_layout(barmode="stack", xaxis_title="Estimasi Unit Terjual", yaxis_title="")
                 show(fig, 400)
 
